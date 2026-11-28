@@ -21,7 +21,7 @@ async function findClientUuid(realm: string, clientId: string): Promise<string> 
   return client.id
 }
 
-async function getClientCredentialsToken(realm: string, clientId: string, scope?: string): Promise<unknown> {
+async function getClientCredentialsClaims(realm: string, clientId: string, scope?: string): Promise<unknown> {
   const kc = await getAuthenticatedAdmin()
   const { value: secret } = await kc.clients.getClientSecret({ realm, id: await findClientUuid(realm, clientId) })
   if (secret === undefined) {
@@ -167,9 +167,9 @@ describe.each(buildTestMatrix())('clients $realm', ({ realm, config }) => {
           expect(scoped.map((scopedRole) => scopedRole.name)).toContain(role.name)
         }
 
-        const token = await getClientCredentialsToken(realm, expected.name)
+        const claims = await getClientCredentialsClaims(realm, expected.name)
         for (const role of roles) {
-          expect(token).toMatchObject({
+          expect(claims).toMatchObject({
             resource_access: { [role.client]: { roles: expect.arrayContaining([role.name]) } },
           })
         }
@@ -207,8 +207,7 @@ describe.each(buildTestMatrix())('clients $realm', ({ realm, config }) => {
   if (withAudiences.length > 0) {
     it.each(withAudiences)('client $name has an audience scope', async (expected) => {
       const kc = await getAuthenticatedAdmin()
-      const scopes = await kc.clientScopes.find({ realm })
-      const scope = scopes.find((candidate) => candidate.name === `audience:${expected.name}`)
+      const scope = await kc.clientScopes.findOneByName({ realm, name: `audience:${expected.name}` })
       if (scope?.id === undefined) {
         throw new Error(`Client scope audience:${expected.name} not found in realm ${realm}`)
       }
@@ -226,28 +225,32 @@ describe.each(buildTestMatrix())('clients $realm', ({ realm, config }) => {
     })
   }
 
-  const allowedClients = clients.filter((client) => clientsAllowing(config, client.name).length > 0)
-  if (allowedClients.length > 0) {
-    it.each(allowedClients)('client $name can request the audiences it is allowed', async (expected) => {
-      const kc = await getAuthenticatedAdmin()
-      const id = await findClientUuid(realm, expected.name)
+  it.each(clients)('client $name has the built-in client scopes and the audiences it is allowed', async (expected) => {
+    const kc = await getAuthenticatedAdmin()
+    const id = await findClientUuid(realm, expected.name)
+    const audienceScopes = clientsAllowing(config, expected.name).map((audience) => `audience:${audience}`)
+    const hasServiceAccount = !!expected['auth-flows']?.['client-credentials']
+
+    const optionalScopes = await kc.clients.listOptionalClientScopes({ realm, id })
+    expect(optionalScopes.map((scope) => scope.name).sort()).toEqual(
+      [...BUILTIN_OPTIONAL_SCOPES, ...audienceScopes].sort(),
+    )
+    const defaultScopes = await kc.clients.listDefaultClientScopes({ realm, id })
+    expect(defaultScopes.map((scope) => scope.name).sort()).toEqual(
+      [...BUILTIN_DEFAULT_SCOPES, ...(hasServiceAccount ? ['service_account'] : [])].sort(),
+    )
+  })
+
+  const allowedClientsWithServiceAccounts = clients.filter(
+    (client) => client['auth-flows']?.['client-credentials'] && clientsAllowing(config, client.name).length > 0,
+  )
+  if (allowedClientsWithServiceAccounts.length > 0) {
+    it.each(allowedClientsWithServiceAccounts)('client $name gets the audiences it requests', async (expected) => {
       const audiences = clientsAllowing(config, expected.name)
       const audienceScopes = audiences.map((audience) => `audience:${audience}`)
-      const hasServiceAccount = !!expected['auth-flows']?.['client-credentials']
 
-      const optionalScopes = await kc.clients.listOptionalClientScopes({ realm, id })
-      expect(optionalScopes.map((scope) => scope.name).sort()).toEqual(
-        [...BUILTIN_OPTIONAL_SCOPES, ...audienceScopes].sort(),
-      )
-      const defaultScopes = await kc.clients.listDefaultClientScopes({ realm, id })
-      expect(defaultScopes.map((scope) => scope.name).sort()).toEqual(
-        [...BUILTIN_DEFAULT_SCOPES, ...(hasServiceAccount ? ['service_account'] : [])].sort(),
-      )
-
-      if (hasServiceAccount) {
-        const token = await getClientCredentialsToken(realm, expected.name, audienceScopes.join(' '))
-        expect(token).toMatchObject({ aud: expect.arrayContaining(audiences) })
-      }
+      const claims = await getClientCredentialsClaims(realm, expected.name, audienceScopes.join(' '))
+      expect(claims).toMatchObject({ aud: expect.arrayContaining(audiences) })
     })
   }
 })

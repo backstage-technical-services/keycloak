@@ -54,9 +54,11 @@ clients:
 - `restricted`: only users who have the client's `client-access` role.
 - the name of a group in the same file: as `restricted`, and members of that group are given `client-access`.
 
-Full scope is disabled, so a client's tokens only carry its own roles and its `service-account-roles`. A client policy
-also turns full scope off for any confidential client created or saved in Keycloak. The realm and client role claims
-(`realm_access` and `resource_access`) are added to the ID token and userinfo response as well as the access token.
+Full scope is disabled, so a client's tokens only carry its own roles, its `service-account-roles`, and roles mapped to
+the client scopes it gets (eg the `offline_access` realm role when it requests the `offline_access` scope). A client
+policy also turns full scope off for any confidential client created or saved in Keycloak. The realm and client role
+claims (`realm_access` and `resource_access`) are added to the ID token and userinfo response as well as the access
+token.
 
 Each client's access tokens include its own client ID as an audience. `audience.allowed-clients` lists other clients
 that can get tokens for this one: they request the `audience:<client ID>` scope (eg `scope=openid audience:my-app`),

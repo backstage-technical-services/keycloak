@@ -232,8 +232,7 @@ describe('Login flows', () => {
 
       it('maps roles to the ID token and userinfo, but not the access token, in the roles scope', async () => {
         const kc = await getAuthenticatedAdmin()
-        const scopes = await kc.clientScopes.find({ realm })
-        const rolesScope = scopes.find((scope) => scope.name === 'roles')
+        const rolesScope = await kc.clientScopes.findOneByName({ realm, name: 'roles' })
         if (rolesScope?.id === undefined) {
           throw new Error('Client scope roles not found')
         }

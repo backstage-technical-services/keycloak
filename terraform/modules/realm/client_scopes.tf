@@ -41,7 +41,7 @@ locals {
   audience_allowed_clients = {
     for client in var.config.clients : client.name => client.audience["allowed-clients"] if length(client.audience["allowed-clients"]) > 0
   }
-  audience_scope_assignments = {
+  client_scope_assignments = {
     for client in var.config.clients : client.name => {
       service_account = client["auth-flows"]["client-credentials"]
       audiences = [
@@ -69,8 +69,8 @@ resource "keycloak_openid_audience_protocol_mapper" "audience" {
   add_to_id_token          = false
 }
 
-resource "keycloak_client_scope_assignments" "audience" {
-  for_each = { for name, assignment in local.audience_scope_assignments : name => assignment if length(assignment.audiences) > 0 }
+resource "keycloak_client_scope_assignments" "client" {
+  for_each = local.client_scope_assignments
 
   realm_id  = keycloak_realm.default.id
   client_id = module.client[each.key].id
