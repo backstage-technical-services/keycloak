@@ -222,6 +222,18 @@ describe.each(buildTestMatrix())('clients $realm', ({ realm, config }) => {
           }),
         }),
       )
+
+      const scopedRoles = await kc.clientScopes.listClientScopeMappings({
+        realm,
+        id: scope.id,
+        client: await findClientUuid(realm, expected.name),
+      })
+      expect(scopedRoles.map((role) => role.name).sort()).toEqual(
+        [
+          ...(expected.roles ?? []).map((role) => role.name),
+          ...(expectsClientAccess(config, expected) ? ['client-access'] : []),
+        ].sort(),
+      )
     })
   }
 

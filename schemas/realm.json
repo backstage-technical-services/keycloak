@@ -185,7 +185,7 @@
             "properties": {
               "allowed-clients": {
                 "type": "array",
-                "description": "Other clients in this file whose tokens can include this client as an audience, by requesting the audience:<client ID> scope.",
+                "description": "Other clients in this file whose tokens can include this client as an audience, along with the user's roles for this client, by requesting the audience:<client ID> scope.",
                 "items": {
                   "type": "string"
                 }

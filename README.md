@@ -62,7 +62,7 @@ token.
 
 Each client's access tokens include its own client ID as an audience. `audience.allowed-clients` lists other clients
 that can get tokens for this one: they request the `audience:<client ID>` scope (eg `scope=openid audience:my-app`),
-which adds this client to the token's `aud` claim.
+which adds this client to the token's `aud` claim and the user's roles for this client to `resource_access`.
 
 `mappers` adds protocol mappers to the client's dedicated scope. The only type is `client-roles`, which adds the
 client's own roles to `claim` through a mapper named `<client ID> roles` (at most one per client). `include-in`

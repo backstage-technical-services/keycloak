@@ -49,6 +49,15 @@ locals {
       ]
     }
   }
+  audience_roles = { for entry in flatten([
+    for audience in keys(local.audience_allowed_clients) : [
+      for role, role_id in local.clients[audience].roles : {
+        audience = audience
+        role     = role
+        role_id  = role_id
+      }
+    ]
+  ]) : "${entry.audience}/${entry.role}" => entry }
 }
 
 resource "keycloak_openid_client_scope" "audience" {
@@ -67,6 +76,14 @@ resource "keycloak_openid_audience_protocol_mapper" "audience" {
 
   included_client_audience = module.client[each.key].client_id
   add_to_id_token          = false
+}
+
+resource "keycloak_generic_role_mapper" "audience" {
+  for_each = local.audience_roles
+
+  realm_id        = keycloak_realm.default.id
+  client_scope_id = keycloak_openid_client_scope.audience[each.value.audience].id
+  role_id         = each.value.role_id
 }
 
 resource "keycloak_client_scope_assignments" "client" {
