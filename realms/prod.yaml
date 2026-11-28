@@ -93,8 +93,8 @@ clients:
     logout-redirect-urls:
       - https://bts-dressnotes.su.bath.ac.uk/*
 
-  - name: wg-portal
-    display-name: WireGuard Portal
+  - name: wireguard-portal
+    display-name: WireGuard VPN Portal
     auth-flows:
       standard: true
     redirect-urls:
