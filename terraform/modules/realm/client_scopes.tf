@@ -63,8 +63,9 @@ locals {
 resource "keycloak_openid_client_scope" "audience" {
   for_each = local.audience_allowed_clients
 
-  realm_id = keycloak_realm.default.id
-  name     = "audience:${each.key}"
+  realm_id    = keycloak_realm.default.id
+  name        = "audience:${each.key}"
+  description = "Adds ${each.key} to the access token's audience, so ${each.key} accepts the token."
 }
 
 resource "keycloak_openid_audience_protocol_mapper" "audience" {
@@ -78,11 +79,54 @@ resource "keycloak_openid_audience_protocol_mapper" "audience" {
   add_to_id_token          = false
 }
 
-resource "keycloak_generic_role_mapper" "audience" {
+resource "keycloak_openid_client_scope" "audience_roles" {
+  for_each = local.audience_allowed_clients
+
+  realm_id    = keycloak_realm.default.id
+  name        = "roles:${each.key}"
+  description = "Adds the user's ${each.key} roles to the token. Only applies to users with at least one of them."
+}
+
+resource "keycloak_openid_user_realm_role_protocol_mapper" "audience_roles" {
+  for_each = local.audience_allowed_clients
+
+  realm_id        = keycloak_realm.default.id
+  client_scope_id = keycloak_openid_client_scope.audience_roles[each.key].id
+  name            = "realm roles"
+  claim_name      = "realm_access.roles"
+  multivalued     = true
+}
+
+resource "keycloak_openid_user_client_role_protocol_mapper" "audience_roles" {
+  for_each = local.audience_allowed_clients
+
+  realm_id                    = keycloak_realm.default.id
+  client_scope_id             = keycloak_openid_client_scope.audience_roles[each.key].id
+  name                        = "client roles"
+  claim_name                  = "resource_access.${each.key}.roles"
+  client_id_for_role_mappings = module.client[each.key].client_id
+  multivalued                 = true
+}
+
+resource "keycloak_generic_protocol_mapper" "audience_roles" {
+  for_each = toset([
+    for client in var.config.clients : client.name
+    if contains(keys(local.audience_allowed_clients), client.name) && anytrue([for mapper in client.mappers : mapper.type == "client-roles"])
+  ])
+
+  realm_id        = keycloak_realm.default.id
+  client_scope_id = keycloak_openid_client_scope.audience_roles[each.key].id
+  name            = "${each.key} roles"
+  protocol        = "openid-connect"
+  protocol_mapper = "oidc-usermodel-client-role-mapper"
+  config          = module.client[each.key].client_roles_mapper_config
+}
+
+resource "keycloak_generic_role_mapper" "audience_roles" {
   for_each = local.audience_roles
 
   realm_id        = keycloak_realm.default.id
-  client_scope_id = keycloak_openid_client_scope.audience[each.value.audience].id
+  client_scope_id = keycloak_openid_client_scope.audience_roles[each.value.audience].id
   role_id         = each.value.role_id
 }
 
@@ -98,5 +142,6 @@ resource "keycloak_client_scope_assignments" "client" {
   optional_scopes = concat(
     local.builtin_optional_client_scopes,
     [for audience in each.value.audiences : keycloak_openid_client_scope.audience[audience].name],
+    [for audience in each.value.audiences : keycloak_openid_client_scope.audience_roles[audience].name],
   )
 }

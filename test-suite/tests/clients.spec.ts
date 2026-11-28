@@ -207,14 +207,15 @@ describe.each(buildTestMatrix())('clients $realm', ({ realm, config }) => {
 
   const withAudiences = clients.filter((client) => (client.audience?.['allowed-clients'] ?? []).length > 0)
   if (withAudiences.length > 0) {
-    it.each(withAudiences)('client $name has an audience scope', async (expected) => {
+    it.each(withAudiences)('client $name has audience and roles scopes', async (expected) => {
       const kc = await getAuthenticatedAdmin()
-      const scope = await kc.clientScopes.findOneByName({ realm, name: `audience:${expected.name}` })
-      if (scope?.id === undefined) {
+      const clientUuid = await findClientUuid(realm, expected.name)
+
+      const audienceScope = await kc.clientScopes.findOneByName({ realm, name: `audience:${expected.name}` })
+      if (audienceScope?.id === undefined) {
         throw new Error(`Client scope audience:${expected.name} not found in realm ${realm}`)
       }
-
-      expect(await kc.clientScopes.listProtocolMappers({ realm, id: scope.id })).toContainEqual(
+      expect(await kc.clientScopes.listProtocolMappers({ realm, id: audienceScope.id })).toContainEqual(
         expect.objectContaining({
           protocolMapper: 'oidc-audience-mapper',
           config: expect.objectContaining({
@@ -224,11 +225,56 @@ describe.each(buildTestMatrix())('clients $realm', ({ realm, config }) => {
           }),
         }),
       )
+      expect(
+        await kc.clientScopes.listClientScopeMappings({ realm, id: audienceScope.id, client: clientUuid }),
+      ).toEqual([])
 
+      const rolesScope = await kc.clientScopes.findOneByName({ realm, name: `roles:${expected.name}` })
+      if (rolesScope?.id === undefined) {
+        throw new Error(`Client scope roles:${expected.name} not found in realm ${realm}`)
+      }
+      const rolesScopeMappers = await kc.clientScopes.listProtocolMappers({ realm, id: rolesScope.id })
+      expect(rolesScopeMappers).toContainEqual(
+        expect.objectContaining({
+          name: 'realm roles',
+          protocolMapper: 'oidc-usermodel-realm-role-mapper',
+          config: expect.objectContaining({
+            'claim.name': 'realm_access.roles',
+            'access.token.claim': 'true',
+            'id.token.claim': 'true',
+            'userinfo.token.claim': 'true',
+          }),
+        }),
+      )
+      expect(rolesScopeMappers).toContainEqual(
+        expect.objectContaining({
+          name: 'client roles',
+          protocolMapper: 'oidc-usermodel-client-role-mapper',
+          config: expect.objectContaining({
+            'claim.name': `resource_access.${expected.name}.roles`,
+            'usermodel.clientRoleMapping.clientId': expected.name,
+            'access.token.claim': 'true',
+            'id.token.claim': 'true',
+            'userinfo.token.claim': 'true',
+          }),
+        }),
+      )
+      for (const mapper of expected.mappers ?? []) {
+        expect(rolesScopeMappers).toContainEqual(
+          expect.objectContaining({
+            name: `${expected.name} roles`,
+            protocolMapper: 'oidc-usermodel-client-role-mapper',
+            config: expect.objectContaining({
+              'claim.name': mapper.claim,
+              'usermodel.clientRoleMapping.clientId': expected.name,
+            }),
+          }),
+        )
+      }
       const scopedRoles = await kc.clientScopes.listClientScopeMappings({
         realm,
-        id: scope.id,
-        client: await findClientUuid(realm, expected.name),
+        id: rolesScope.id,
+        client: clientUuid,
       })
       expect(scopedRoles.map((role) => role.name).sort()).toEqual(
         [
@@ -242,7 +288,10 @@ describe.each(buildTestMatrix())('clients $realm', ({ realm, config }) => {
   it.each(clients)('client $name has the built-in client scopes and the audiences it is allowed', async (expected) => {
     const kc = await getAuthenticatedAdmin()
     const id = await findClientUuid(realm, expected.name)
-    const audienceScopes = clientsAllowing(config, expected.name).map((audience) => `audience:${audience}`)
+    const audienceScopes = clientsAllowing(config, expected.name).flatMap((audience) => [
+      `audience:${audience}`,
+      `roles:${audience}`,
+    ])
     const hasServiceAccount = !!expected['auth-flows']?.['client-credentials']
 
     const optionalScopes = await kc.clients.listOptionalClientScopes({ realm, id })
@@ -261,7 +310,7 @@ describe.each(buildTestMatrix())('clients $realm', ({ realm, config }) => {
   if (allowedClientsWithServiceAccounts.length > 0) {
     it.each(allowedClientsWithServiceAccounts)('client $name gets the audiences it requests', async (expected) => {
       const audiences = clientsAllowing(config, expected.name)
-      const audienceScopes = audiences.map((audience) => `audience:${audience}`)
+      const audienceScopes = audiences.flatMap((audience) => [`audience:${audience}`, `roles:${audience}`])
 
       const claims = await getClientCredentialsClaims(realm, expected.name, audienceScopes.join(' '))
       expect(claims).toMatchObject({ aud: expect.arrayContaining(audiences) })

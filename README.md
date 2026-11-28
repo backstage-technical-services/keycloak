@@ -61,13 +61,17 @@ claims (`realm_access` and `resource_access`) are added to the ID token and user
 token.
 
 Each client's access tokens include its own client ID as an audience. `audience.allowed-clients` lists other clients
-that can get tokens for this one: they request the `audience:<client ID>` scope (eg `scope=openid audience:my-app`),
-which adds this client to the token's `aud` claim and the user's roles for this client to `resource_access`.
+that can get tokens for this one. They request the `audience:<client ID>` scope to add this client to the token's
+`aud` claim, and the `roles:<client ID>` scope to add the user's roles for this client to `resource_access` (eg
+`scope=openid audience:my-app roles:my-app`). Keycloak only applies `roles:<client ID>` for users who have at least
+one of those roles. A token requested with `roles:<client ID>` is a token for that client, so it carries that client's
+roles in place of the requesting client's own.
 
 `mappers` adds protocol mappers to the client's dedicated scope. The only type is `client-roles`, which adds the
 client's own roles to `claim` through a mapper named `<client ID> roles` (at most one per client). `include-in`
 chooses where the claim is included (`access-token`, `id-token`, `userinfo` and `introspection`), and each defaults to
-`true`.
+`true`. If the client has `audience.allowed-clients`, its mappers are also added to its `roles:<client ID>` scope, so
+tokens requested for it carry the same claims.
 
 ### Adding a group
 
