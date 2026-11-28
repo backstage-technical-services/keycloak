@@ -98,7 +98,9 @@ describe.each(buildTestMatrix())('clients $realm', ({ realm, config }) => {
     expect((logoutUris ? logoutUris.split('##') : []).sort()).toEqual(
       [...(expected['logout-redirect-urls'] ?? [])].sort(),
     )
-    expect(client.webOrigins).toEqual(['+'])
+    expect(client.webOrigins).toEqual(
+      flows.standard || flows.implicit || flows['direct-access-grants'] ? ['+'] : [],
+    )
 
     const roles = await kc.clients.listRoles({ realm, id: client.id! })
     const roleNames = roles.map((r) => r.name)

@@ -17,7 +17,7 @@ resource "keycloak_openid_client" "default" {
 
   valid_redirect_uris             = var.redirect_urls
   valid_post_logout_redirect_uris = var.logout_redirect_urls
-  web_origins                     = ["+"]
+  web_origins                     = var.enabled_flows.standard || var.enabled_flows.implicit || var.enabled_flows.direct_access_grants ? ["+"] : []
 
   use_refresh_tokens                    = true
   use_refresh_tokens_client_credentials = var.enabled_flows.client_credentials
