@@ -2,6 +2,10 @@ output "id" {
   value = keycloak_openid_client.default.id
 }
 
+output "client_id" {
+  value = keycloak_openid_client.default.client_id
+}
+
 output "service_account_user_id" {
   value = keycloak_openid_client.default.service_account_user_id
 }

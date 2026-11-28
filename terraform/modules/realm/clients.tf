@@ -63,6 +63,7 @@ module "client" {
   logout_redirect_urls = each.value["logout-redirect-urls"]
 
   client_roles = each.value.roles
+  mappers      = each.value.mappers
 }
 
 locals {
@@ -85,8 +86,8 @@ locals {
 ########################################################################################################################
 # Attach roles to service accounts
 ########################################################################################################################
-resource "keycloak_openid_client_service_account_role" "client" {
-  for_each = { for entry in flatten([
+locals {
+  service_account_roles = { for entry in flatten([
     for client in var.config.clients : [
       for role in client["service-account-roles"] : {
         client      = client.name
@@ -95,11 +96,30 @@ resource "keycloak_openid_client_service_account_role" "client" {
       }
     ] if client["auth-flows"]["client-credentials"]
   ]) : "${entry.client}/${entry.role_client}/${entry.role}" => entry }
+}
+
+resource "keycloak_openid_client_service_account_role" "client" {
+  for_each = local.service_account_roles
 
   realm_id                = keycloak_realm.default.id
   service_account_user_id = module.client[each.value.client].service_account_user_id
   client_id               = local.clients[each.value.role_client].id
   role                    = each.value.role
+
+  lifecycle {
+    precondition {
+      condition     = contains(keys(local.clients[each.value.role_client].roles), each.value.role)
+      error_message = "Role ${each.value.role_client}/${each.value.role} does not exist."
+    }
+  }
+}
+
+resource "keycloak_generic_role_mapper" "service_account_scope" {
+  for_each = local.service_account_roles
+
+  realm_id  = keycloak_realm.default.id
+  client_id = module.client[each.value.client].id
+  role_id   = local.clients[each.value.role_client].roles[each.value.role]
 
   lifecycle {
     precondition {

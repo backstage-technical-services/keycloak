@@ -63,3 +63,18 @@ variable "client_roles" {
   description = "Any roles to create for this specific client."
   default     = []
 }
+
+variable "mappers" {
+  type = list(object({
+    type  = string
+    claim = string
+    include-in = optional(object({
+      access-token  = optional(bool, true)
+      id-token      = optional(bool, true)
+      userinfo      = optional(bool, true)
+      introspection = optional(bool, true)
+    }), {})
+  }))
+  description = "Protocol mappers to add to the client's dedicated scope. `client-roles` adds the client's own roles to `claim`."
+  default     = []
+}

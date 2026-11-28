@@ -8,6 +8,15 @@ export function tokenEndpoint(realm: string): string {
   return `${baseUrl}/realms/${encodeURIComponent(realm)}/protocol/openid-connect/token`
 }
 
+export function userinfoEndpoint(realm: string): string {
+  return `${baseUrl}/realms/${encodeURIComponent(realm)}/protocol/openid-connect/userinfo`
+}
+
+export function decodeJwtPayload(token: string): unknown {
+  const [, payload] = token.split('.')
+  return JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'))
+}
+
 export function wellKnownUrl(realm: string): string {
   return `${baseUrl}/realms/${encodeURIComponent(realm)}/.well-known/openid-configuration`
 }

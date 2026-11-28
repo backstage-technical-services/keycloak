@@ -2,7 +2,7 @@ terraform {
   required_providers {
     keycloak = {
       source  = "keycloak/keycloak"
-      version = ">= 5.1.0"
+      version = ">= 5.11.0"
     }
     aws = {
       source  = "hashicorp/aws"
@@ -83,6 +83,19 @@ variable "config" {
         name   = string
         client = string
       })), [])
+      audience = optional(object({
+        allowed-clients = optional(list(string), [])
+      }), {})
+      mappers = optional(list(object({
+        type  = string
+        claim = string
+        include-in = optional(object({
+          access-token  = optional(bool, true)
+          id-token      = optional(bool, true)
+          userinfo      = optional(bool, true)
+          introspection = optional(bool, true)
+        }), {})
+      })), [])
     })), [])
   })
 
@@ -107,5 +120,28 @@ variable "config" {
   validation {
     condition     = alltrue([for group in var.config.groups : !contains(["open", "restricted", "LDAP"], group.name)])
     error_message = "The group names open, restricted and LDAP are reserved."
+  }
+
+  validation {
+    condition = alltrue(flatten([
+      for client in var.config.clients : [
+        for allowed_client in client.audience["allowed-clients"] :
+        allowed_client != client.name && contains([for other in var.config.clients : other.name], allowed_client)
+      ]
+    ]))
+    error_message = "Each client's `audience.allowed-clients` must only list other clients declared in clients."
+  }
+
+  validation {
+    condition     = alltrue(flatten([for client in var.config.clients : [for mapper in client.mappers : mapper.type == "client-roles"]]))
+    error_message = "Each mapper `type` must be client-roles."
+  }
+
+  validation {
+    condition = alltrue([
+      for client in var.config.clients :
+      length([for mapper in client.mappers : mapper if mapper.type == "client-roles"]) <= 1
+    ])
+    error_message = "Each client can have at most one client-roles mapper."
   }
 }

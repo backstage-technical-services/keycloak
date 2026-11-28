@@ -38,6 +38,14 @@ clients:
     service-account-roles:       # optional; requires client-credentials
       - client: realm-management
         name: view-users
+    audience:                    # optional; see below
+      allowed-clients:
+        - other-app
+    mappers:                     # optional; see below
+      - type: client-roles
+        claim: roles
+        include-in:
+          introspection: false
 ```
 
 `access-mode` controls who can log in to the client:
@@ -45,6 +53,19 @@ clients:
 - `open` (the default): anyone with an account.
 - `restricted`: only users who have the client's `client-access` role.
 - the name of a group in the same file: as `restricted`, and members of that group are given `client-access`.
+
+Full scope is disabled, so a client's tokens only carry its own roles and its `service-account-roles`. A client policy
+also turns full scope off for any confidential client created or saved in Keycloak. The realm and client role claims
+(`realm_access` and `resource_access`) are added to the ID token and userinfo response as well as the access token.
+
+Each client's access tokens include its own client ID as an audience. `audience.allowed-clients` lists other clients
+that can get tokens for this one: they request the `audience:<client ID>` scope (eg `scope=openid audience:my-app`),
+which adds this client to the token's `aud` claim.
+
+`mappers` adds protocol mappers to the client's dedicated scope. The only type is `client-roles`, which adds the
+client's own roles to `claim` through a mapper named `<client ID> roles` (at most one per client). `include-in`
+chooses where the claim is included (`access-token`, `id-token`, `userinfo` and `introspection`), and each defaults to
+`true`.
 
 ### Adding a group
 

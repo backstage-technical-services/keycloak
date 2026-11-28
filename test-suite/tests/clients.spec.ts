@@ -1,10 +1,67 @@
 import { describe, expect, it } from 'vitest'
 
 import { getAuthenticatedAdmin } from './lib/admin-client.js'
-import { buildTestMatrix, expectsClientAccess } from './lib/realm-config.js'
+import { decodeJwtPayload, postForm, tokenEndpoint } from './lib/oidc.js'
+import { buildTestMatrix, clientsAllowing, expectsClientAccess } from './lib/realm-config.js'
+
+const BUILTIN_DEFAULT_SCOPES = ['acr', 'basic', 'email', 'profile', 'roles', 'web-origins']
+const BUILTIN_OPTIONAL_SCOPES = ['address', 'microprofile-jwt', 'offline_access', 'organization', 'phone']
+
+const POLICY_TEST_CLIENTS = [
+  { clientId: 'e2e-full-scope-confidential', publicClient: false, expectedFullScope: false },
+  { clientId: 'e2e-full-scope-public', publicClient: true, expectedFullScope: true },
+]
+
+async function findClientUuid(realm: string, clientId: string): Promise<string> {
+  const kc = await getAuthenticatedAdmin()
+  const [client] = await kc.clients.find({ realm, clientId, max: 1 })
+  if (client?.id === undefined) {
+    throw new Error(`Client ${clientId} not found in realm ${realm}`)
+  }
+  return client.id
+}
+
+async function getClientCredentialsToken(realm: string, clientId: string, scope?: string): Promise<unknown> {
+  const kc = await getAuthenticatedAdmin()
+  const { value: secret } = await kc.clients.getClientSecret({ realm, id: await findClientUuid(realm, clientId) })
+  if (secret === undefined) {
+    throw new Error(`Client ${clientId} has no secret`)
+  }
+
+  const { status, json } = await postForm(tokenEndpoint(realm), {
+    grant_type: 'client_credentials',
+    client_id: clientId,
+    client_secret: secret,
+    ...(scope === undefined ? {} : { scope }),
+  })
+  expect(status, JSON.stringify(json)).toBe(200)
+  expect(typeof json?.access_token).toBe('string')
+  return decodeJwtPayload(String(json?.access_token))
+}
 
 describe.each(buildTestMatrix())('clients $realm', ({ realm, config }) => {
   const clients = config.clients ?? []
+
+  it.each(POLICY_TEST_CLIENTS)(
+    'full scope policy leaves fullScopeAllowed $expectedFullScope on new client $clientId',
+    async ({ clientId, publicClient, expectedFullScope }) => {
+      const kc = await getAuthenticatedAdmin()
+      for (const existing of await kc.clients.find({ realm, clientId })) {
+        if (existing.id) {
+          await kc.clients.del({ realm, id: existing.id })
+        }
+      }
+
+      const { id } = await kc.clients.create({ realm, clientId, publicClient, fullScopeAllowed: true })
+      try {
+        expect((await kc.clients.findOne({ realm, id }))?.fullScopeAllowed).toBe(expectedFullScope)
+        await kc.clients.update({ realm, id }, { fullScopeAllowed: true })
+        expect((await kc.clients.findOne({ realm, id }))?.fullScopeAllowed).toBe(expectedFullScope)
+      } finally {
+        await kc.clients.del({ realm, id })
+      }
+    },
+  )
 
   if (clients.length === 0) {
     it('has no clients in YAML', () => {
@@ -55,6 +112,24 @@ describe.each(buildTestMatrix())('clients $realm', ({ realm, config }) => {
     }
   })
 
+  it.each(clients)('client $name has full scope off and its own audience', async (expected) => {
+    const kc = await getAuthenticatedAdmin()
+    const id = await findClientUuid(realm, expected.name)
+    expect((await kc.clients.findOne({ realm, id }))?.fullScopeAllowed).toBe(false)
+
+    expect(await kc.clients.listProtocolMappers({ realm, id })).toContainEqual(
+      expect.objectContaining({
+        name: `${expected.name} audience`,
+        protocolMapper: 'oidc-audience-mapper',
+        config: expect.objectContaining({
+          'included.client.audience': expected.name,
+          'access.token.claim': 'true',
+          'id.token.claim': 'false',
+        }),
+      }),
+    )
+  })
+
   const withServiceAccountRoles = clients.filter(
     (c) => c['auth-flows']?.['client-credentials'] && (c['service-account-roles'] ?? []).length > 0,
   )
@@ -73,6 +148,105 @@ describe.each(buildTestMatrix())('clients $realm', ({ realm, config }) => {
           clientUniqueId: roleClient!.id!,
         })
         expect(mapped.map((r) => r.name)).toContain(role.name)
+      }
+    })
+
+    it.each(withServiceAccountRoles)(
+      'client $name has its service account roles in scope and in its token',
+      async (expected) => {
+        const kc = await getAuthenticatedAdmin()
+        const id = await findClientUuid(realm, expected.name)
+        const roles = expected['service-account-roles'] ?? []
+
+        for (const role of roles) {
+          const scoped = await kc.clients.listClientScopeMappings({
+            realm,
+            id,
+            client: await findClientUuid(realm, role.client),
+          })
+          expect(scoped.map((scopedRole) => scopedRole.name)).toContain(role.name)
+        }
+
+        const token = await getClientCredentialsToken(realm, expected.name)
+        for (const role of roles) {
+          expect(token).toMatchObject({
+            resource_access: { [role.client]: { roles: expect.arrayContaining([role.name]) } },
+          })
+        }
+      },
+    )
+  }
+
+  const withMappers = clients.filter((client) => (client.mappers ?? []).length > 0)
+  if (withMappers.length > 0) {
+    it.each(withMappers)('client $name has its mappers', async (expected) => {
+      const kc = await getAuthenticatedAdmin()
+      const mappers = await kc.clients.listProtocolMappers({ realm, id: await findClientUuid(realm, expected.name) })
+
+      for (const mapper of expected.mappers ?? []) {
+        expect(mappers).toContainEqual(
+          expect.objectContaining({
+            name: `${expected.name} roles`,
+            protocolMapper: 'oidc-usermodel-client-role-mapper',
+            config: expect.objectContaining({
+              'claim.name': mapper.claim,
+              multivalued: 'true',
+              'usermodel.clientRoleMapping.clientId': expected.name,
+              'access.token.claim': String(mapper['include-in']?.['access-token'] ?? true),
+              'id.token.claim': String(mapper['include-in']?.['id-token'] ?? true),
+              'userinfo.token.claim': String(mapper['include-in']?.userinfo ?? true),
+              'introspection.token.claim': String(mapper['include-in']?.introspection ?? true),
+            }),
+          }),
+        )
+      }
+    })
+  }
+
+  const withAudiences = clients.filter((client) => (client.audience?.['allowed-clients'] ?? []).length > 0)
+  if (withAudiences.length > 0) {
+    it.each(withAudiences)('client $name has an audience scope', async (expected) => {
+      const kc = await getAuthenticatedAdmin()
+      const scopes = await kc.clientScopes.find({ realm })
+      const scope = scopes.find((candidate) => candidate.name === `audience:${expected.name}`)
+      if (scope?.id === undefined) {
+        throw new Error(`Client scope audience:${expected.name} not found in realm ${realm}`)
+      }
+
+      expect(await kc.clientScopes.listProtocolMappers({ realm, id: scope.id })).toContainEqual(
+        expect.objectContaining({
+          protocolMapper: 'oidc-audience-mapper',
+          config: expect.objectContaining({
+            'included.client.audience': expected.name,
+            'access.token.claim': 'true',
+            'id.token.claim': 'false',
+          }),
+        }),
+      )
+    })
+  }
+
+  const allowedClients = clients.filter((client) => clientsAllowing(config, client.name).length > 0)
+  if (allowedClients.length > 0) {
+    it.each(allowedClients)('client $name can request the audiences it is allowed', async (expected) => {
+      const kc = await getAuthenticatedAdmin()
+      const id = await findClientUuid(realm, expected.name)
+      const audiences = clientsAllowing(config, expected.name)
+      const audienceScopes = audiences.map((audience) => `audience:${audience}`)
+      const hasServiceAccount = !!expected['auth-flows']?.['client-credentials']
+
+      const optionalScopes = await kc.clients.listOptionalClientScopes({ realm, id })
+      expect(optionalScopes.map((scope) => scope.name).sort()).toEqual(
+        [...BUILTIN_OPTIONAL_SCOPES, ...audienceScopes].sort(),
+      )
+      const defaultScopes = await kc.clients.listDefaultClientScopes({ realm, id })
+      expect(defaultScopes.map((scope) => scope.name).sort()).toEqual(
+        [...BUILTIN_DEFAULT_SCOPES, ...(hasServiceAccount ? ['service_account'] : [])].sort(),
+      )
+
+      if (hasServiceAccount) {
+        const token = await getClientCredentialsToken(realm, expected.name, audienceScopes.join(' '))
+        expect(token).toMatchObject({ aud: expect.arrayContaining(audiences) })
       }
     })
   }
