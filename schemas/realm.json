@@ -90,7 +90,8 @@
         "properties": {
           "name": {
             "type": "string",
-            "description": "The client ID."
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+            "description": "The client ID, in lowercase kebab-case (eg my-app)."
           },
           "display-name": {
             "type": "string"
@@ -174,6 +175,61 @@
                 },
                 "name": {
                   "type": "string"
+                }
+              }
+            }
+          },
+          "audience": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "allowed-clients": {
+                "type": "array",
+                "description": "Other clients in this file that can request the audience:<client ID> scope, to include this client as an audience in their tokens, and the roles:<client ID> scope, to include the user's roles for this client.",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "mappers": {
+            "type": "array",
+            "description": "Protocol mappers to add to the client's dedicated scope.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["type", "claim"],
+              "properties": {
+                "type": {
+                  "enum": ["client-roles"],
+                  "description": "client-roles: adds the client's own roles to the claim, as a mapper named \"<client ID> roles\". At most one per client."
+                },
+                "claim": {
+                  "type": "string",
+                  "description": "The name of the claim to add."
+                },
+                "include-in": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "description": "Where to include the claim.",
+                  "properties": {
+                    "access-token": {
+                      "type": "boolean",
+                      "description": "Whether to include the claim in the access token. Defaults to true."
+                    },
+                    "id-token": {
+                      "type": "boolean",
+                      "description": "Whether to include the claim in the ID token. Defaults to true."
+                    },
+                    "userinfo": {
+                      "type": "boolean",
+                      "description": "Whether to include the claim in the userinfo response. Defaults to true."
+                    },
+                    "introspection": {
+                      "type": "boolean",
+                      "description": "Whether to include the claim in the token introspection response. Defaults to true."
+                    }
+                  }
                 }
               }
             }

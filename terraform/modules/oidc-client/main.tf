@@ -1,5 +1,6 @@
 locals {
-  restrict_access = var.access_mode != "open"
+  restrict_access     = var.access_mode != "open"
+  client_roles_mapper = one([for mapper in var.mappers : mapper if mapper.type == "client-roles"])
 }
 
 resource "keycloak_openid_client" "default" {
@@ -16,10 +17,42 @@ resource "keycloak_openid_client" "default" {
 
   valid_redirect_uris             = var.redirect_urls
   valid_post_logout_redirect_uris = var.logout_redirect_urls
-  web_origins                     = ["+"]
+  web_origins                     = var.enabled_flows.standard || var.enabled_flows.implicit || var.enabled_flows.direct_access_grants ? ["+"] : []
 
   use_refresh_tokens                    = true
   use_refresh_tokens_client_credentials = var.enabled_flows.client_credentials
+
+  full_scope_allowed = false
+}
+
+resource "keycloak_openid_audience_protocol_mapper" "self_audience" {
+  realm_id  = var.realm.id
+  client_id = keycloak_openid_client.default.id
+  name      = "${var.client_id} audience"
+
+  included_client_audience = keycloak_openid_client.default.client_id
+  add_to_id_token          = false
+}
+
+resource "keycloak_generic_protocol_mapper" "client_roles" {
+  count = local.client_roles_mapper != null ? 1 : 0
+
+  realm_id        = var.realm.id
+  client_id       = keycloak_openid_client.default.id
+  name            = "${var.client_id} roles"
+  protocol        = "openid-connect"
+  protocol_mapper = "oidc-usermodel-client-role-mapper"
+
+  config = {
+    "claim.name"                           = local.client_roles_mapper.claim
+    "jsonType.label"                       = "String"
+    "multivalued"                          = "true"
+    "usermodel.clientRoleMapping.clientId" = keycloak_openid_client.default.client_id
+    "access.token.claim"                   = tostring(local.client_roles_mapper["include-in"]["access-token"])
+    "id.token.claim"                       = tostring(local.client_roles_mapper["include-in"]["id-token"])
+    "userinfo.token.claim"                 = tostring(local.client_roles_mapper["include-in"]["userinfo"])
+    "introspection.token.claim"            = tostring(local.client_roles_mapper["include-in"]["introspection"])
+  }
 }
 
 resource "keycloak_role" "default" {

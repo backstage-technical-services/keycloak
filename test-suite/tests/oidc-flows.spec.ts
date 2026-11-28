@@ -2,14 +2,17 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { getAuthenticatedAdmin } from './lib/admin-client.js'
 import {
+  decodeJwtPayload,
   getKeycloakBaseUrl,
   postForm,
   tokenEndpoint,
+  userinfoEndpoint,
   wellKnownUrl,
 } from './lib/oidc.js'
 import { listRealms } from './lib/realm-config.js'
 
 const E2E_OIDC_CLIENT_ID = 'e2e-tests'
+const E2E_CLIENT_ROLE = 'e2e-role'
 const E2E_PASSWORD_USER = 'e2e_user'
 const E2E_PASSWORD_VALUE = process.env.E2E_TEST_USER_PASSWORD ?? 'e2e_password'
 
@@ -109,6 +112,25 @@ describe('Login flows', () => {
           ],
         })
         userInternalId = uid
+
+        await kc.clients.createRole({ realm, id, name: E2E_CLIENT_ROLE })
+        const clientRole = await kc.clients.findRole({ realm, id, roleName: E2E_CLIENT_ROLE })
+        if (clientRole?.id === undefined) {
+          throw new Error(`Client role ${E2E_CLIENT_ROLE} not found`)
+        }
+        await kc.users.addClientRoleMappings({
+          realm,
+          id: uid,
+          clientUniqueId: id,
+          roles: [{ id: clientRole.id, name: E2E_CLIENT_ROLE }],
+        })
+
+        // Full scope is off, so the user's default offline_access realm role only reaches tokens through a scope mapping.
+        const offlineAccess = await kc.roles.findOneByName({ realm, name: 'offline_access' })
+        if (offlineAccess?.id === undefined) {
+          throw new Error('Realm role offline_access not found')
+        }
+        await kc.clients.addRealmScopeMappings({ realm, id }, [{ id: offlineAccess.id, name: 'offline_access' }])
       })
 
       afterAll(async () => {
@@ -206,6 +228,56 @@ describe('Login flows', () => {
         expect(status, JSON.stringify(json)).toBe(200)
         expect(typeof json?.access_token).toBe('string')
         expect(json?.access_token).toBeTruthy()
+      })
+
+      it('maps roles to the ID token and userinfo, but not the access token, in the roles scope', async () => {
+        const kc = await getAuthenticatedAdmin()
+        const rolesScope = await kc.clientScopes.findOneByName({ realm, name: 'roles' })
+        if (rolesScope?.id === undefined) {
+          throw new Error('Client scope roles not found')
+        }
+
+        const mappers = await kc.clientScopes.listProtocolMappers({ realm, id: rolesScope.id })
+        for (const [name, claim] of [
+          ['realm roles (ID token, userinfo)', 'realm_access.roles'],
+          ['client roles (ID token, userinfo)', 'resource_access.${client_id}.roles'],
+        ]) {
+          expect(mappers).toContainEqual(
+            expect.objectContaining({
+              name,
+              config: expect.objectContaining({
+                'claim.name': claim,
+                'id.token.claim': 'true',
+                'userinfo.token.claim': 'true',
+                'access.token.claim': 'false',
+              }),
+            }),
+          )
+        }
+      })
+
+      it('adds realm and client roles to the ID token and userinfo', async () => {
+        const { status, json } = await postForm(tokenEndpoint(realm), {
+          grant_type: 'password',
+          client_id: E2E_OIDC_CLIENT_ID,
+          client_secret: oidcClientSecret,
+          username: E2E_PASSWORD_USER,
+          password: E2E_PASSWORD_VALUE,
+          scope: 'openid',
+        })
+        expect(status, JSON.stringify(json)).toBe(200)
+
+        const userinfo = await fetch(userinfoEndpoint(realm), {
+          headers: { Authorization: `Bearer ${String(json?.access_token)}` },
+        })
+        expect(userinfo.status).toBe(200)
+
+        const expectedRoles = {
+          realm_access: { roles: expect.arrayContaining(['offline_access']) },
+          resource_access: { [E2E_OIDC_CLIENT_ID]: { roles: expect.arrayContaining([E2E_CLIENT_ROLE]) } },
+        }
+        expect(decodeJwtPayload(String(json?.id_token))).toMatchObject(expectedRoles)
+        expect(await userinfo.json()).toMatchObject(expectedRoles)
       })
 
       it('rejects password grant with wrong password', async () => {

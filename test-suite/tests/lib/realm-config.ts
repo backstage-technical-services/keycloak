@@ -9,6 +9,17 @@ export interface RealmYamlRole {
   client?: string
 }
 
+export interface RealmYamlMapper {
+  type: 'client-roles'
+  claim: string
+  'include-in'?: {
+    'access-token'?: boolean
+    'id-token'?: boolean
+    userinfo?: boolean
+    introspection?: boolean
+  }
+}
+
 export interface RealmYamlClient {
   name: string
   'display-name'?: string
@@ -25,6 +36,8 @@ export interface RealmYamlClient {
   'logout-redirect-urls'?: string[]
   roles?: Array<{ name: string; description?: string }>
   'service-account-roles'?: Array<{ name: string; client: string }>
+  audience?: { 'allowed-clients'?: string[] }
+  mappers?: RealmYamlMapper[]
 }
 
 export interface RealmYamlGroup {
@@ -80,6 +93,13 @@ export function expectsClientAccess(config: RealmYaml, client: RealmYamlClient):
 export function clientsForAccessModeGroup(config: RealmYaml, groupName: string): string[] {
   return (config.clients ?? [])
     .filter((client) => effectiveAccessMode(config, client) === groupName)
+    .map((client) => client.name)
+    .sort()
+}
+
+export function clientsAllowing(config: RealmYaml, clientName: string): string[] {
+  return (config.clients ?? [])
+    .filter((client) => (client.audience?.['allowed-clients'] ?? []).includes(clientName))
     .map((client) => client.name)
     .sort()
 }

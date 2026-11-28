@@ -7,9 +7,10 @@ resource "keycloak_ldap_user_federation" "default" {
   name     = "openldap"
   enabled  = true
 
-  connection_url  = "ldap://openldap:1389"
-  bind_dn         = "cn=admin,dc=ldap,dc=bts-crew,dc=com"
-  bind_credential = jsondecode(data.aws_ssm_parameter.openldap_secrets.value)["adminPassword"]
+  connection_url     = "ldap://openldap:1389"
+  connection_pooling = true
+  bind_dn            = "cn=admin,dc=ldap,dc=bts-crew,dc=com"
+  bind_credential    = jsondecode(data.aws_ssm_parameter.openldap_secrets.value)["adminPassword"]
 
   edit_mode                 = var.config.federation.read-only ? "READ_ONLY" : "WRITABLE"
   users_dn                  = "ou=users,dc=ldap,dc=bts-crew,dc=com"

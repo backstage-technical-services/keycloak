@@ -38,6 +38,14 @@ clients:
     service-account-roles:       # optional; requires client-credentials
       - client: realm-management
         name: view-users
+    audience:                    # optional; see below
+      allowed-clients:
+        - other-app
+    mappers:                     # optional; see below
+      - type: client-roles
+        claim: roles
+        include-in:
+          introspection: false
 ```
 
 `access-mode` controls who can log in to the client:
@@ -45,6 +53,25 @@ clients:
 - `open` (the default): anyone with an account.
 - `restricted`: only users who have the client's `client-access` role.
 - the name of a group in the same file: as `restricted`, and members of that group are given `client-access`.
+
+Full scope is disabled, so a client's tokens only carry its own roles, its `service-account-roles`, and roles mapped to
+the client scopes it gets (eg the `offline_access` realm role when it requests the `offline_access` scope). A client
+policy also turns full scope off for any confidential client created or saved in Keycloak. The realm and client role
+claims (`realm_access` and `resource_access`) are added to the ID token and userinfo response as well as the access
+token.
+
+Each client's access tokens include its own client ID as an audience. `audience.allowed-clients` lists other clients
+that can get tokens for this one. They request the `audience:<client ID>` scope to add this client to the token's
+`aud` claim, and the `roles:<client ID>` scope to add the user's roles for this client to `resource_access` (eg
+`scope=openid audience:my-app roles:my-app`). Keycloak only applies `roles:<client ID>` for users who have at least
+one of those roles. A token requested with `roles:<client ID>` is a token for that client, so it carries that client's
+roles in place of the requesting client's own.
+
+`mappers` adds protocol mappers to the client's dedicated scope. The only type is `client-roles`, which adds the
+client's own roles to `claim` through a mapper named `<client ID> roles` (at most one per client). `include-in`
+chooses where the claim is included (`access-token`, `id-token`, `userinfo` and `introspection`), and each defaults to
+`true`. If the client has `audience.allowed-clients`, its mappers are also added to its `roles:<client ID>` scope, so
+tokens requested for it carry the same claims.
 
 ### Adding a group
 
