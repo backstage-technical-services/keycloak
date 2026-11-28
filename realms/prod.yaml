@@ -93,6 +93,15 @@ clients:
     logout-redirect-urls:
       - https://bts-dressnotes.su.bath.ac.uk/*
 
+  - name: wg-portal
+    display-name: WireGuard Portal
+    auth-flows:
+      standard: true
+    redirect-urls:
+      - https://bts-vpn.su.bath.ac.uk/api/v0/auth/login/keycloak/callback
+    logout-redirect-urls:
+      - https://bts-vpn.su.bath.ac.uk/*
+
 groups:
   - name: Committee
     roles:
