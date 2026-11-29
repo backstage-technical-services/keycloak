@@ -94,13 +94,14 @@ clients:
       - https://bts-dressnotes.su.bath.ac.uk/*
 
   - name: wireguard-portal
-    display-name: WireGuard VPN Portal
+    display-name: WireGuard Portal
     auth-flows:
       standard: true
     redirect-urls:
-      - https://bts-vpn.su.bath.ac.uk/api/v0/auth/login/keycloak/callback
+      - https://bts-wg.su.bath.ac.uk/api/v0/auth/login/keycloak/callback
+      - https://bts-wg.su.bath.ac.uk/oauth2/callback
     logout-redirect-urls:
-      - https://bts-vpn.su.bath.ac.uk/*
+      - https://bts-wg.su.bath.ac.uk/*
     roles:
       - name: admin
     mappers:
