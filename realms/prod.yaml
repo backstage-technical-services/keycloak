@@ -101,6 +101,11 @@ clients:
       - https://bts-vpn.su.bath.ac.uk/api/v0/auth/login/keycloak/callback
     logout-redirect-urls:
       - https://bts-vpn.su.bath.ac.uk/*
+    roles:
+      - name: admin
+    mappers:
+      - type: client-roles
+        claim: groups
 
 groups:
   - name: Committee
