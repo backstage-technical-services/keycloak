@@ -108,6 +108,21 @@ clients:
       - type: client-roles
         claim: groups
 
+  - name: overlook
+    display-name: Overlook
+    access-mode: restricted
+    auth-flows:
+      standard: true
+    redirect-urls:
+      - https://auth.bnjns.uk/realms/overlook/broker/backstage/endpoint
+    logout-redirect-urls:
+      - https://auth.bnjns.uk/realms/overlook/broker/backstage/endpoint/logout_response
+    backchannel-logout-url: https://auth.bnjns.uk/realms/overlook/protocol/openid-connect/logout/backchannel-logout
+    roles:
+      - name: dev-team
+      - name: dev-team-website
+      - name: committee
+
 groups:
   - name: Committee
     roles:
@@ -133,3 +148,19 @@ groups:
         name: view-realm
       - client: realm-management
         name: view-users
+      - client: overlook
+        name: client-access
+      - client: overlook
+        name: committee
+
+  - name: Dev Team
+    roles:
+      - client: overlook
+        name: client-access
+      - client: overlook
+        name: dev-team
+    groups:
+      - name: Website
+        roles:
+          - client: overlook
+            name: dev-team-website

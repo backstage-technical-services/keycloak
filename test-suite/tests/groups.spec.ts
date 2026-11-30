@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
 import { getAuthenticatedAdmin } from './lib/admin-client.js'
-import { buildTestMatrix, clientsForAccessModeGroup } from './lib/realm-config.js'
+import {
+  buildTestMatrix,
+  clientsForAccessModeGroup,
+  type RealmYamlGroup,
+  type RealmYamlRole,
+} from './lib/realm-config.js'
 
 async function expectClientRoleMappings(
   realm: string,
@@ -24,6 +29,51 @@ async function expectClientRoleMappings(
   }
 }
 
+async function expectGroupRoleMappings(
+  realm: string,
+  path: string,
+  roles: readonly RealmYamlRole[],
+  accessModeClients: readonly string[],
+): Promise<void> {
+  const kc = await getAuthenticatedAdmin()
+  const group = await kc.realms.getGroupByPath({ realm, path })
+  expect(group.id).toBeDefined()
+
+  const clientRoles: Record<string, string[]> = {}
+  const realmRoles: string[] = []
+  for (const role of roles) {
+    if (role.client) {
+      ;(clientRoles[role.client] ??= []).push(role.name)
+    } else {
+      realmRoles.push(role.name)
+    }
+  }
+
+  for (const clientId of accessModeClients) {
+    ;(clientRoles[clientId] ??= []).push('client-access')
+  }
+
+  await expectClientRoleMappings(realm, group.id!, clientRoles)
+
+  if (realmRoles.length > 0) {
+    const mapped = await kc.groups.listRealmRoleMappings({ realm, id: group.id! })
+    const names = mapped.map((x) => x.name)
+    for (const role of realmRoles) {
+      expect(names).toContain(role)
+    }
+  }
+}
+
+function nestedGroups(
+  groups: readonly RealmYamlGroup[],
+  parentPath: string,
+): Array<RealmYamlGroup & { path: string }> {
+  return groups.flatMap((group) => {
+    const path = `${parentPath}/${group.name}`
+    return [{ ...group, path }, ...nestedGroups(group.groups ?? [], path)]
+  })
+}
+
 describe.each(buildTestMatrix())('groups $realm', ({ realm, config }) => {
   const yamlGroups = config.groups ?? []
 
@@ -41,32 +91,18 @@ describe.each(buildTestMatrix())('groups $realm', ({ realm, config }) => {
   }
 
   it.each(yamlGroups)('group $name has expected role mappings', async (expected) => {
-    const kc = await getAuthenticatedAdmin()
-    const group = await kc.realms.getGroupByPath({ realm, path: `/${expected.name}` })
-    expect(group.id).toBeDefined()
-
-    const clientRoles: Record<string, string[]> = {}
-    const realmRoles: string[] = []
-    for (const role of expected.roles ?? []) {
-      if (role.client) {
-        ;(clientRoles[role.client] ??= []).push(role.name)
-      } else {
-        realmRoles.push(role.name)
-      }
-    }
-
-    for (const clientId of clientsForAccessModeGroup(config, expected.name)) {
-      ;(clientRoles[clientId] ??= []).push('client-access')
-    }
-
-    await expectClientRoleMappings(realm, group.id!, clientRoles)
-
-    if (realmRoles.length > 0) {
-      const mapped = await kc.groups.listRealmRoleMappings({ realm, id: group.id! })
-      const names = mapped.map((x) => x.name)
-      for (const role of realmRoles) {
-        expect(names).toContain(role)
-      }
-    }
+    await expectGroupRoleMappings(
+      realm,
+      `/${expected.name}`,
+      expected.roles ?? [],
+      clientsForAccessModeGroup(config, expected.name),
+    )
   })
+
+  const nested = yamlGroups.flatMap((group) => nestedGroups(group.groups ?? [], `/${group.name}`))
+  if (nested.length > 0) {
+    it.each(nested)('nested group $path has expected role mappings', async (expected) => {
+      await expectGroupRoleMappings(realm, expected.path, expected.roles ?? [], [])
+    })
+  }
 })

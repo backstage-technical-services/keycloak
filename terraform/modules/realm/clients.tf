@@ -59,8 +59,9 @@ module "client" {
     direct_access_grants       = each.value["auth-flows"]["direct-access-grants"]
     oauth_device_authorization = each.value["auth-flows"]["oauth-device-authorization"]
   }
-  redirect_urls        = each.value["redirect-urls"]
-  logout_redirect_urls = each.value["logout-redirect-urls"]
+  redirect_urls          = each.value["redirect-urls"]
+  logout_redirect_urls   = each.value["logout-redirect-urls"]
+  backchannel_logout_url = each.value["backchannel-logout-url"]
 
   client_roles = each.value.roles
   mappers      = each.value.mappers

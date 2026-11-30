@@ -1,6 +1,7 @@
 resource "keycloak_group" "default" {
-  realm_id = var.realm.id
-  name     = var.name
+  realm_id  = var.realm.id
+  parent_id = var.parent_id
+  name      = var.name
 }
 
 data "keycloak_role" "realm" {

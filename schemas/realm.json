@@ -50,30 +50,50 @@
       "type": "array",
       "items": {
         "type": "object",
-        "additionalProperties": false,
-        "required": ["name"],
+        "allOf": [{ "$ref": "#/definitions/groupBase" }],
+        "propertyNames": { "enum": ["name", "roles", "groups"] },
         "properties": {
           "name": {
-            "type": "string",
             "not": {
               "enum": ["open", "restricted", "LDAP"]
             },
             "description": "The name of the group. open and restricted are reserved for access-mode, and LDAP is created by the realm module."
           },
-          "roles": {
+          "groups": {
             "type": "array",
-            "description": "Roles to grant members of this group.",
+            "description": "Groups nested in this group, up to 4 deep. Their members also get the roles of every group above them.",
             "items": {
               "type": "object",
-              "additionalProperties": false,
-              "required": ["name"],
+              "allOf": [{ "$ref": "#/definitions/groupBase" }],
+              "propertyNames": { "enum": ["name", "roles", "groups"] },
               "properties": {
-                "name": {
-                  "type": "string"
-                },
-                "client": {
-                  "type": "string",
-                  "description": "The client the role belongs to (eg realm-management, or a client in this file). Omit for a realm role."
+                "groups": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "allOf": [{ "$ref": "#/definitions/groupBase" }],
+                    "propertyNames": { "enum": ["name", "roles", "groups"] },
+                    "properties": {
+                      "groups": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "allOf": [{ "$ref": "#/definitions/groupBase" }],
+                          "propertyNames": { "enum": ["name", "roles", "groups"] },
+                          "properties": {
+                            "groups": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "allOf": [{ "$ref": "#/definitions/groupBase" }],
+                                "propertyNames": { "enum": ["name", "roles"] }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
                 }
               }
             }
@@ -140,6 +160,10 @@
             "items": {
               "type": "string"
             }
+          },
+          "backchannel-logout-url": {
+            "type": "string",
+            "description": "The URL Keycloak sends a logout token to when a user logs out or an admin ends their session, so the client can end its own session for them."
           },
           "roles": {
             "type": "array",
@@ -241,7 +265,34 @@
   "definitions": {
     "accessMode": {
       "type": "string",
-      "description": "open: anyone can log in. restricted: users need the client's client-access role. A group name: as restricted, and members of that group are given client-access."
+      "description": "open: anyone can log in. restricted: users need the client's client-access role. A top-level group's name: as restricted, and members of that group are given client-access."
+    },
+    "groupBase": {
+      "type": "object",
+      "required": ["name"],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "roles": {
+          "type": "array",
+          "description": "Roles to grant members of this group.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name"],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "client": {
+                "type": "string",
+                "description": "The client the role belongs to (eg realm-management, or a client in this file). Omit for a realm role."
+              }
+            }
+          }
+        }
+      }
     }
   }
 }

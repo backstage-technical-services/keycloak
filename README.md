@@ -33,6 +33,7 @@ clients:
       - https://my-app.bts-crew.com/*
     logout-redirect-urls:
       - https://my-app.bts-crew.com/*
+    backchannel-logout-url: https://my-app.bts-crew.com/backchannel-logout  # optional; see below
     roles:                       # optional client roles
       - name: admin
     service-account-roles:       # optional; requires client-credentials
@@ -52,7 +53,7 @@ clients:
 
 - `open` (the default): anyone with an account.
 - `restricted`: only users who have the client's `client-access` role.
-- the name of a group in the same file: as `restricted`, and members of that group are given `client-access`.
+- the name of a top-level group in the same file: as `restricted`, and members of that group are given `client-access`.
 
 Full scope is disabled, so a client's tokens only carry its own roles, its `service-account-roles`, and roles mapped to
 the client scopes it gets (eg the `offline_access` realm role when it requests the `offline_access` scope). A client
@@ -73,6 +74,9 @@ chooses where the claim is included (`access-token`, `id-token`, `userinfo` and 
 `true`. If the client has `audience.allowed-clients`, its mappers are also added to its `roles:<client ID>` scope, so
 tokens requested for it carry the same claims.
 
+`backchannel-logout-url` is where Keycloak sends a logout token when someone logs out or an admin ends their session,
+so the client can end its own session for them.
+
 ### Adding a group
 
 ```yaml
@@ -81,12 +85,20 @@ groups:
     roles:
       - client: my-app           # a client in this file, or eg realm-management
         name: admin
+    groups:                      # optional nested groups, up to 4 deep
+      - name: My Nested Group
+        roles:
+          - client: my-app
+            name: editor
 ```
+
+Members of a nested group also get the roles of every group above it.
 
 ### Realm-specific Terraform
 
 Anything that can't be expressed in the YAML can be added as Terraform alongside the `module "realm"` call in the
-realm's root. The module outputs the realm `id`, the `clients` (IDs and role IDs) and the `groups` (IDs).
+realm's root. The module outputs the realm `id`, the `clients` (IDs and role IDs) and the `groups` (IDs, keyed by path, eg
+`My Group/My Nested Group`).
 
 To run Terraform locally (requires the `backstage` AWS profile):
 

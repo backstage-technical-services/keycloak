@@ -54,6 +54,11 @@ variable "logout_redirect_urls" {
   description = "The URL patterns that browsers can redirect to after a successful log out."
   default     = []
 }
+variable "backchannel_logout_url" {
+  type        = string
+  description = "The URL Keycloak sends a logout token to when a user logs out or an admin ends their session, so the client can end its own session for them."
+  default     = null
+}
 
 variable "client_roles" {
   type = list(object({

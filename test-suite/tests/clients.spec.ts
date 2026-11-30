@@ -98,6 +98,7 @@ describe.each(buildTestMatrix())('clients $realm', ({ realm, config }) => {
     expect((logoutUris ? logoutUris.split('##') : []).sort()).toEqual(
       [...(expected['logout-redirect-urls'] ?? [])].sort(),
     )
+    expect(client.attributes?.['backchannel.logout.url'] || undefined).toBe(expected['backchannel-logout-url'])
     expect(client.webOrigins).toEqual(
       flows.standard || flows.implicit || flows['direct-access-grants'] ? ['+'] : [],
     )

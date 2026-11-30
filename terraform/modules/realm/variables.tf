@@ -54,10 +54,23 @@ variable "config" {
     }), {})
 
     groups = optional(list(object({
-      name = string
-      roles = optional(list(object({
-        name   = string
-        client = optional(string)
+      name  = string
+      roles = optional(list(object({ name = string, client = optional(string) })), [])
+      groups = optional(list(object({
+        name  = string
+        roles = optional(list(object({ name = string, client = optional(string) })), [])
+        groups = optional(list(object({
+          name  = string
+          roles = optional(list(object({ name = string, client = optional(string) })), [])
+          groups = optional(list(object({
+            name  = string
+            roles = optional(list(object({ name = string, client = optional(string) })), [])
+            groups = optional(list(object({
+              name  = string
+              roles = optional(list(object({ name = string, client = optional(string) })), [])
+            })), [])
+          })), [])
+        })), [])
       })), [])
     })), [])
 
@@ -73,8 +86,9 @@ variable "config" {
         direct-access-grants       = optional(bool, false)
         oauth-device-authorization = optional(bool, false)
       }), {})
-      redirect-urls        = optional(list(string), [])
-      logout-redirect-urls = optional(list(string), [])
+      redirect-urls          = optional(list(string), [])
+      logout-redirect-urls   = optional(list(string), [])
+      backchannel-logout-url = optional(string)
       roles = optional(list(object({
         name        = string
         description = optional(string)
