@@ -34,6 +34,7 @@ export interface RealmYamlClient {
   }
   'redirect-urls'?: string[]
   'logout-redirect-urls'?: string[]
+  'backchannel-logout-url'?: string
   roles?: Array<{ name: string; description?: string }>
   'service-account-roles'?: Array<{ name: string; client: string }>
   audience?: { 'allowed-clients'?: string[] }
@@ -43,6 +44,7 @@ export interface RealmYamlClient {
 export interface RealmYamlGroup {
   name: string
   roles?: RealmYamlRole[]
+  groups?: RealmYamlGroup[]
 }
 
 export interface RealmYaml {

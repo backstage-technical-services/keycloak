@@ -17,6 +17,11 @@ variable "name" {
   type        = string
   description = "The name of the group."
 }
+variable "parent_id" {
+  type        = string
+  description = "The ID of the group to create this group in. Omit for a top-level group."
+  default     = null
+}
 variable "realm_roles" {
   type        = list(string)
   description = "The names of any realm roles to attach to the group."

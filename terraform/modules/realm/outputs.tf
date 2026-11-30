@@ -7,5 +7,13 @@ output "clients" {
 }
 
 output "groups" {
-  value = { for name, group in module.group : name => group.id }
+  value = {
+    for path, group in merge(
+      module.group_depth_0,
+      module.group_depth_1,
+      module.group_depth_2,
+      module.group_depth_3,
+      module.group_depth_4,
+    ) : path => group.id
+  }
 }
