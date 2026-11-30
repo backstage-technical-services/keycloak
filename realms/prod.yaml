@@ -119,6 +119,7 @@ clients:
     roles:
       - name: dev-team
       - name: dev-team-website
+      - name: dev-team-asset-database
       - name: committee
 
 groups:
@@ -162,3 +163,7 @@ groups:
         roles:
           - client: overlook
             name: dev-team-website
+      - name: Asset Database
+        roles:
+          - client: overlook
+            name: dev-team-asset-database
