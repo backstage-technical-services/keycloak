@@ -115,8 +115,6 @@ clients:
       standard: true
     redirect-urls:
       - https://auth.bnjns.uk/realms/overlook/broker/backstage/endpoint
-    logout-redirect-urls:
-      - https://auth.bnjns.uk/realms/overlook/broker/backstage/endpoint/logout_response
     backchannel-logout-url: https://auth.bnjns.uk/realms/overlook/protocol/openid-connect/logout/backchannel-logout
     roles:
       - name: dev-team
