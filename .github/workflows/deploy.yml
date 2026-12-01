@@ -5,11 +5,12 @@ on:
     branches:
       - main
     paths:
-      - '.github/actions/helm-deploy/action.yml'
       - '.github/workflows/deploy.yml'
-      - 'chart/**/*'
       - 'theme/**/*'
       - 'Dockerfile'
+
+concurrency:
+  group: deploy
 
 env:
   ECR_URL: ${{ vars.ECR_BASE_URL }}/backstage-keycloak
@@ -68,15 +69,26 @@ jobs:
             --amend ${{ env.ECR_URL }}:${{ env.IMAGE_TAG }}-arm64
           docker manifest push ${{ env.ECR_URL }}:${{ env.IMAGE_TAG }}
 
-  deploy:
-    name: Deploy
-    runs-on: ubuntu-latest
+  update-tag:
+    name: Update image tag
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: read
     needs: [manifest]
     steps:
       - run: echo "IMAGE_TAG=${KC_VERSION}-${GITHUB_SHA::7}" >> $GITHUB_ENV
       - uses: actions/checkout@v7
-      - uses: ./.github/actions/helm-deploy
         with:
-          k8s-url: ${{ vars.K8S_SERVER_URL }}
-          k8s-secret: ${{ secrets.K8S_SERVICE_ACCOUNT_SECRET }}
-          image-tag: ${{ env.IMAGE_TAG }}
+          repository: backstage-technical-services/eks-k8s
+          ssh-key: ${{ secrets.EKS_K8S_DEPLOY_KEY }}
+          path: eks-k8s
+      - name: Commit the image tag
+        working-directory: eks-k8s
+        run: |
+          sed -i "\|- name: ${ECR_URL}\$|,\|newTag:|s|newTag: .*|newTag: '${IMAGE_TAG}'|" services/keycloak/kustomization.yaml
+          grep -q "newTag: '${IMAGE_TAG}'" services/keycloak/kustomization.yaml
+          git diff --quiet && exit 0
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit --all --message "chore(keycloak): update the image to ${IMAGE_TAG}"
+          git push

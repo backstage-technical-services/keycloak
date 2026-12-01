@@ -1,7 +1,7 @@
 # Backstage Keycloak
 
-The Keycloak image (with the BTS login theme and extensions), its Helm chart, and the Terraform that configures the
-`prod` and `nonprod` realms.
+The Keycloak image (with the BTS login theme and extensions) and the Terraform that configures the `prod` and
+`nonprod` realms.
 
 ## Configuring a realm
 
@@ -106,6 +106,15 @@ To run Terraform locally (requires the `backstage` AWS profile):
 terraform -chdir=terraform/realms/nonprod init
 terraform -chdir=terraform/realms/nonprod plan
 ```
+
+## Deploying
+
+Merging a change to the [`Dockerfile`](Dockerfile) or [`theme`](theme) builds the image for `amd64` and `arm64` and
+pushes it to the `backstage-keycloak` ECR repository, tagged `<Keycloak version>-<short commit SHA>` (eg
+`26.3.0-abc1234`). The workflow then sets the new tag in
+[eks-k8s](https://github.com/backstage-technical-services/eks-k8s)'s `services/keycloak/kustomization.yaml` and pushes
+it to `main`, where Argo CD deploys it. It pushes with a deploy key on eks-k8s, whose private key is the
+`EKS_K8S_DEPLOY_KEY` Actions secret.
 
 ## Tests
 
