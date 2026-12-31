@@ -318,25 +318,37 @@ describe.each(buildTestMatrix())('clients $realm', ({ realm, config }) => {
       expect(claims).toMatchObject({ aud: expect.arrayContaining(audiences) })
     })
   }
+  
   const netbird = clients.find((client) => client.name === 'netbird')
   if (netbird) {
-    it('client netbird access tokens carry the hardcoded SSO Users groups claim', async () => {
+    it('client netbird tokens carry the hardcoded SSO Users groups claim', async () => {
       const kc = await getAuthenticatedAdmin()
       const [user] = await kc.users.find({ realm, username: 'ldap_user', exact: true })
       if (user?.id === undefined) {
         throw new Error(`User ldap_user not found in realm ${realm}`)
       }
+
+      // evaluateGenerate*Token uses the admin client's configured realm (master by default),
+      // so create a realm-scoped client that reuses the master admin token.
       const realmClient = new KeycloakAdminClient({ baseUrl: kc.baseUrl, realmName: realm })
       realmClient.registerTokenProvider({ getAccessToken: () => kc.getAccessToken() })
 
-      const token = await realmClient.clients.evaluateGenerateAccessToken({
-        id: await findClientUuid(realm, netbird.name),
+      const id = await findClientUuid(realm, netbird.name)
+
+      const idToken = await realmClient.clients.evaluateGenerateIdToken({
+        id,
+        scope: 'openid',
+        userId: user.id,
+      })
+      expect(idToken.groups).toBe('SSO Users')
+
+      const accessToken = await realmClient.clients.evaluateGenerateAccessToken({
+        id,
         scope: 'openid',
         userId: user.id,
         audience: '',
       })
-
-      expect(token.groups).toBe('SSO Users')
+      expect(accessToken.groups).toBe('SSO Users')
     })
   }
 })
