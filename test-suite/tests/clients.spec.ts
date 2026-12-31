@@ -1,3 +1,4 @@
+import KeycloakAdminClient from '@keycloak/keycloak-admin-client'
 import { describe, expect, it } from 'vitest'
 
 import { getAuthenticatedAdmin } from './lib/admin-client.js'
@@ -317,7 +318,6 @@ describe.each(buildTestMatrix())('clients $realm', ({ realm, config }) => {
       expect(claims).toMatchObject({ aud: expect.arrayContaining(audiences) })
     })
   }
-  
   const netbird = clients.find((client) => client.name === 'netbird')
   if (netbird) {
     it('client netbird access tokens carry the hardcoded SSO Users groups claim', async () => {
@@ -326,8 +326,10 @@ describe.each(buildTestMatrix())('clients $realm', ({ realm, config }) => {
       if (user?.id === undefined) {
         throw new Error(`User ldap_user not found in realm ${realm}`)
       }
+      const realmClient = new KeycloakAdminClient({ baseUrl: kc.baseUrl, realmName: realm })
+      realmClient.registerTokenProvider({ getAccessToken: () => kc.getAccessToken() })
 
-      const token = await kc.clients.evaluateGenerateAccessToken({
+      const token = await realmClient.clients.evaluateGenerateAccessToken({
         id: await findClientUuid(realm, netbird.name),
         scope: 'openid',
         userId: user.id,
