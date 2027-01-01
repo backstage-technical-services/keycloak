@@ -190,4 +190,15 @@ variable "config" {
     ]))
     error_message = "Each client can have at most one hardcoded-claim mapper per claim."
   }
+
+  validation {
+    condition = alltrue([
+      for client in var.config.clients :
+      length(distinct(concat(
+        ["audience"],
+        [for mapper in client.mappers : mapper.type == "client-roles" ? "roles" : mapper.claim]
+      ))) == 1 + length(client.mappers)
+    ])
+    error_message = "Each client's mappers must have unique names: a hardcoded-claim mapper cannot use the claim `audience`, or `roles` alongside a client-roles mapper."
+  }
 }
