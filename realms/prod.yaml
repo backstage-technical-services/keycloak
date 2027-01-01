@@ -108,6 +108,19 @@ clients:
       - type: client-roles
         claim: groups
 
+  - name: netbird
+    display-name: NetBird
+    auth-flows:
+      standard: true
+    redirect-urls:
+      - https://mra.bts.su.bath.ac.uk/oauth2/callback/*
+    logout-redirect-urls:
+      - https://mra.bts.su.bath.ac.uk/oauth2/logout/callback
+    mappers:
+      - type: hardcoded-claim
+        claim: groups
+        value: SSO Users
+
   - name: overlook
     display-name: Overlook
     access-mode: restricted
