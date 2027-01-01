@@ -25,16 +25,3 @@ module "realm" {
     password = jsondecode(data.aws_ssm_parameter.smtp_credentials.value)["password"]
   }
 }
-
-resource "keycloak_openid_hardcoded_claim_protocol_mapper" "netbird_groups" {
-  realm_id         = module.realm.id
-  client_id        = module.realm.clients["netbird"].id
-  name             = "groups"
-  claim_name       = "groups"
-  claim_value      = "SSO Users"
-  claim_value_type = "String"
-
-  add_to_id_token     = true
-  add_to_access_token = true
-  add_to_userinfo     = true
-}

@@ -47,6 +47,10 @@ clients:
         claim: roles
         include-in:
           introspection: false
+      - type: hardcoded-claim
+        claim: groups
+        value: SSO Users
+        value-type: String       # optional; defaults to String
 ```
 
 `access-mode` controls who can log in to the client:
@@ -68,11 +72,17 @@ that can get tokens for this one. They request the `audience:<client ID>` scope 
 one of those roles. A token requested with `roles:<client ID>` is a token for that client, so it carries that client's
 roles in place of the requesting client's own.
 
-`mappers` adds protocol mappers to the client's dedicated scope. The only type is `client-roles`, which adds the
-client's own roles to `claim` through a mapper named `<client ID> roles` (at most one per client). `include-in`
-chooses where the claim is included (`access-token`, `id-token`, `userinfo` and `introspection`), and each defaults to
-`true`. If the client has `audience.allowed-clients`, its mappers are also added to its `roles:<client ID>` scope, so
-tokens requested for it carry the same claims.
+`mappers` adds protocol mappers to the client's dedicated scope. There are two types:
+
+- `client-roles` adds the client's own roles to `claim` through a mapper named `<client ID> roles` (at most one per
+  client).
+- `hardcoded-claim` adds `claim` with the fixed `value` through a mapper named `<client ID> <claim>` (at most one per
+  claim). `value-type` sets the claim's JSON type (`String`, `JSON`, `long`, `int` or `boolean`) and defaults to
+  `String`.
+
+`include-in` chooses where the claim is included (`access-token`, `id-token`, `userinfo` and `introspection`), and each
+defaults to `true`. If the client has `audience.allowed-clients`, its mappers are also added to its `roles:<client ID>`
+scope, so tokens requested for it carry the same claims.
 
 `backchannel-logout-url` is where Keycloak sends a logout token when someone logs out or an admin ends their session,
 so the client can end its own session for them.

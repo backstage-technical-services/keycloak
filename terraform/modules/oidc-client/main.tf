@@ -1,6 +1,7 @@
 locals {
-  restrict_access     = var.access_mode != "open"
-  client_roles_mapper = one([for mapper in var.mappers : mapper if mapper.type == "client-roles"])
+  restrict_access        = var.access_mode != "open"
+  client_roles_mapper    = one([for mapper in var.mappers : mapper if mapper.type == "client-roles"])
+  hardcoded_claim_mapper = one([for mapper in var.mappers : mapper if mapper.type == "hardcoded-claim"])
 }
 
 resource "keycloak_openid_client" "default" {
@@ -53,6 +54,26 @@ resource "keycloak_generic_protocol_mapper" "client_roles" {
     "id.token.claim"                       = tostring(local.client_roles_mapper["include-in"]["id-token"])
     "userinfo.token.claim"                 = tostring(local.client_roles_mapper["include-in"]["userinfo"])
     "introspection.token.claim"            = tostring(local.client_roles_mapper["include-in"]["introspection"])
+  }
+}
+
+resource "keycloak_generic_protocol_mapper" "hardcoded_claim" {
+  count = local.hardcoded_claim_mapper != null ? 1 : 0
+
+  realm_id        = var.realm.id
+  client_id       = keycloak_openid_client.default.id
+  name            = "${var.client_id} ${local.hardcoded_claim_mapper.claim}"
+  protocol        = "openid-connect"
+  protocol_mapper = "oidc-hardcoded-claim-mapper"
+
+  config = {
+    "claim.name"                = local.hardcoded_claim_mapper.claim
+    "claim.value"               = local.hardcoded_claim_mapper.value
+    "jsonType.label"            = local.hardcoded_claim_mapper["value-type"]
+    "access.token.claim"        = tostring(local.hardcoded_claim_mapper["include-in"]["access-token"])
+    "id.token.claim"            = tostring(local.hardcoded_claim_mapper["include-in"]["id-token"])
+    "userinfo.token.claim"      = tostring(local.hardcoded_claim_mapper["include-in"]["userinfo"])
+    "introspection.token.claim" = tostring(local.hardcoded_claim_mapper["include-in"]["introspection"])
   }
 }
 

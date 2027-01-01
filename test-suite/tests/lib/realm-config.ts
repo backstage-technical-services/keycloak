@@ -10,8 +10,10 @@ export interface RealmYamlRole {
 }
 
 export interface RealmYamlMapper {
-  type: 'client-roles'
+  type: 'client-roles' | 'hardcoded-claim'
   claim: string
+  value?: string
+  'value-type'?: 'String' | 'JSON' | 'long' | 'int' | 'boolean'
   'include-in'?: {
     'access-token'?: boolean
     'id-token'?: boolean

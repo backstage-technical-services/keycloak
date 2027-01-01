@@ -116,6 +116,10 @@ clients:
       - https://mra.bts.su.bath.ac.uk/oauth2/callback/*
     logout-redirect-urls:
       - https://mra.bts.su.bath.ac.uk/oauth2/logout/callback
+    mappers:
+      - type: hardcoded-claim
+        claim: groups
+        value: SSO Users
 
   - name: overlook
     display-name: Overlook

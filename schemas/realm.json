@@ -223,14 +223,29 @@
               "type": "object",
               "additionalProperties": false,
               "required": ["type", "claim"],
+              "if": {
+                "properties": { "type": { "const": "hardcoded-claim" } },
+                "required": ["type"]
+              },
+              "then": {
+                "required": ["value"]
+              },
               "properties": {
                 "type": {
-                  "enum": ["client-roles"],
-                  "description": "client-roles: adds the client's own roles to the claim, as a mapper named \"<client ID> roles\". At most one per client."
+                  "enum": ["client-roles", "hardcoded-claim"],
+                  "description": "client-roles: adds the client's own roles to the claim, as a mapper named \"<client ID> roles\". At most one per client. hardcoded-claim: adds the claim with a fixed value, as a mapper named \"<client ID> <claim>\". At most one per claim."
                 },
                 "claim": {
                   "type": "string",
                   "description": "The name of the claim to add."
+                },
+                "value": {
+                  "type": "string",
+                  "description": "hardcoded-claim: the fixed value of the claim. Required for hardcoded-claim."
+                },
+                "value-type": {
+                  "enum": ["String", "JSON", "long", "int", "boolean"],
+                  "description": "hardcoded-claim: the claim's JSON type. Defaults to String."
                 },
                 "include-in": {
                   "type": "object",

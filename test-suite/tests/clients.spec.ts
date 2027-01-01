@@ -188,21 +188,40 @@ describe.each(buildTestMatrix())('clients $realm', ({ realm, config }) => {
       const mappers = await kc.clients.listProtocolMappers({ realm, id: await findClientUuid(realm, expected.name) })
 
       for (const mapper of expected.mappers ?? []) {
-        expect(mappers).toContainEqual(
-          expect.objectContaining({
-            name: `${expected.name} roles`,
-            protocolMapper: 'oidc-usermodel-client-role-mapper',
-            config: expect.objectContaining({
-              'claim.name': mapper.claim,
-              multivalued: 'true',
-              'usermodel.clientRoleMapping.clientId': expected.name,
-              'access.token.claim': String(mapper['include-in']?.['access-token'] ?? true),
-              'id.token.claim': String(mapper['include-in']?.['id-token'] ?? true),
-              'userinfo.token.claim': String(mapper['include-in']?.userinfo ?? true),
-              'introspection.token.claim': String(mapper['include-in']?.introspection ?? true),
+        const includeIn = {
+          'access.token.claim': String(mapper['include-in']?.['access-token'] ?? true),
+          'id.token.claim': String(mapper['include-in']?.['id-token'] ?? true),
+          'userinfo.token.claim': String(mapper['include-in']?.userinfo ?? true),
+          'introspection.token.claim': String(mapper['include-in']?.introspection ?? true),
+        }
+
+        if (mapper.type === 'client-roles') {
+          expect(mappers).toContainEqual(
+            expect.objectContaining({
+              name: `${expected.name} roles`,
+              protocolMapper: 'oidc-usermodel-client-role-mapper',
+              config: expect.objectContaining({
+                'claim.name': mapper.claim,
+                multivalued: 'true',
+                'usermodel.clientRoleMapping.clientId': expected.name,
+                ...includeIn,
+              }),
             }),
-          }),
-        )
+          )
+        } else {
+          expect(mappers).toContainEqual(
+            expect.objectContaining({
+              name: `${expected.name} ${mapper.claim}`,
+              protocolMapper: 'oidc-hardcoded-claim-mapper',
+              config: expect.objectContaining({
+                'claim.name': mapper.claim,
+                'claim.value': mapper.value,
+                'jsonType.label': mapper['value-type'] ?? 'String',
+                ...includeIn,
+              }),
+            }),
+          )
+        }
       }
     })
   }
@@ -262,16 +281,29 @@ describe.each(buildTestMatrix())('clients $realm', ({ realm, config }) => {
         }),
       )
       for (const mapper of expected.mappers ?? []) {
-        expect(rolesScopeMappers).toContainEqual(
-          expect.objectContaining({
-            name: `${expected.name} roles`,
-            protocolMapper: 'oidc-usermodel-client-role-mapper',
-            config: expect.objectContaining({
-              'claim.name': mapper.claim,
-              'usermodel.clientRoleMapping.clientId': expected.name,
+        if (mapper.type === 'client-roles') {
+          expect(rolesScopeMappers).toContainEqual(
+            expect.objectContaining({
+              name: `${expected.name} roles`,
+              protocolMapper: 'oidc-usermodel-client-role-mapper',
+              config: expect.objectContaining({
+                'claim.name': mapper.claim,
+                'usermodel.clientRoleMapping.clientId': expected.name,
+              }),
             }),
-          }),
-        )
+          )
+        } else {
+          expect(rolesScopeMappers).toContainEqual(
+            expect.objectContaining({
+              name: `${expected.name} ${mapper.claim}`,
+              protocolMapper: 'oidc-hardcoded-claim-mapper',
+              config: expect.objectContaining({
+                'claim.name': mapper.claim,
+                'claim.value': mapper.value,
+              }),
+            }),
+          )
+        }
       }
       const scopedRoles = await kc.clientScopes.listClientScopeMappings({
         realm,
@@ -318,37 +350,48 @@ describe.each(buildTestMatrix())('clients $realm', ({ realm, config }) => {
       expect(claims).toMatchObject({ aud: expect.arrayContaining(audiences) })
     })
   }
-  
-  const netbird = clients.find((client) => client.name === 'netbird')
-  if (netbird) {
-    it('client netbird tokens carry the hardcoded SSO Users groups claim', async () => {
-      const kc = await getAuthenticatedAdmin()
-      const [user] = await kc.users.find({ realm, username: 'ldap_user', exact: true })
-      if (user?.id === undefined) {
-        throw new Error(`User ldap_user not found in realm ${realm}`)
-      }
 
-      // evaluateGenerate*Token uses the admin client's configured realm (master by default),
-      // so create a realm-scoped client that reuses the master admin token.
-      const realmClient = new KeycloakAdminClient({ baseUrl: kc.baseUrl, realmName: realm })
-      realmClient.registerTokenProvider({ getAccessToken: () => kc.getAccessToken() })
+  const withHardcodedClaims = clients.filter((client) =>
+    (client.mappers ?? []).some((mapper) => mapper.type === 'hardcoded-claim'),
+  )
+  if (withHardcodedClaims.length > 0) {
+    it.each(withHardcodedClaims)(
+      'client $name tokens carry its hardcoded claims',
+      async (expected) => {
+        const kc = await getAuthenticatedAdmin()
+        const [user] = await kc.users.find({ realm, username: 'ldap_user', exact: true })
+        if (user?.id === undefined) {
+          throw new Error(`User ldap_user not found in realm ${realm}`)
+        }
 
-      const id = await findClientUuid(realm, netbird.name)
+        // evaluateGenerate*Token uses the admin client's configured realm (master by default),
+        // so create a realm-scoped client that reuses the master admin token.
+        const realmClient = new KeycloakAdminClient({ baseUrl: kc.baseUrl, realmName: realm })
+        realmClient.registerTokenProvider({ getAccessToken: () => kc.getAccessToken() })
 
-      const idToken = await realmClient.clients.evaluateGenerateIdToken({
-        id,
-        scope: 'openid',
-        userId: user.id,
-      })
-      expect(idToken.groups).toBe('SSO Users')
+        const id = await findClientUuid(realm, expected.name)
 
-      const accessToken = await realmClient.clients.evaluateGenerateAccessToken({
-        id,
-        scope: 'openid',
-        userId: user.id,
-        audience: '',
-      })
-      expect(accessToken.groups).toBe('SSO Users')
-    })
+        const idToken = await realmClient.clients.evaluateGenerateIdToken({
+          id,
+          scope: 'openid',
+          userId: user.id,
+        })
+        const accessToken = await realmClient.clients.evaluateGenerateAccessToken({
+          id,
+          scope: 'openid',
+          userId: user.id,
+          audience: '',
+        })
+
+        for (const mapper of expected.mappers ?? []) {
+          if (mapper.type !== 'hardcoded-claim') {
+            continue
+          }
+          const value = mapper['value-type'] === 'JSON' ? JSON.parse(mapper.value ?? 'null') : mapper.value
+          expect(idToken[mapper.claim]).toEqual(value)
+          expect(accessToken[mapper.claim]).toEqual(value)
+        }
+      },
+    )
   }
 })

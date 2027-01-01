@@ -58,6 +58,11 @@ locals {
       }
     ]
   ]) : "${entry.audience}/${entry.role}" => entry }
+
+  hardcoded_claim_mappers = {
+    for client in var.config.clients : client.name => one([for mapper in client.mappers : mapper if mapper.type == "hardcoded-claim"])
+    if anytrue([for mapper in client.mappers : mapper.type == "hardcoded-claim"])
+  }
 }
 
 resource "keycloak_openid_client_scope" "audience" {
@@ -120,6 +125,20 @@ resource "keycloak_generic_protocol_mapper" "audience_roles" {
   protocol        = "openid-connect"
   protocol_mapper = "oidc-usermodel-client-role-mapper"
   config          = module.client[each.key].client_roles_mapper_config
+}
+
+resource "keycloak_generic_protocol_mapper" "audience_hardcoded_claim" {
+  for_each = toset([
+    for client in var.config.clients : client.name
+    if contains(keys(local.audience_allowed_clients), client.name) && anytrue([for mapper in client.mappers : mapper.type == "hardcoded-claim"])
+  ])
+
+  realm_id        = keycloak_realm.default.id
+  client_scope_id = keycloak_openid_client_scope.audience_roles[each.key].id
+  name            = "${each.key} ${local.hardcoded_claim_mappers[each.key].claim}"
+  protocol        = "openid-connect"
+  protocol_mapper = "oidc-hardcoded-claim-mapper"
+  config          = module.client[each.key].hardcoded_claim_mapper_config
 }
 
 resource "keycloak_generic_role_mapper" "audience_roles" {

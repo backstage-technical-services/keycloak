@@ -14,6 +14,10 @@ output "client_roles_mapper_config" {
   value = one(keycloak_generic_protocol_mapper.client_roles[*].config)
 }
 
+output "hardcoded_claim_mapper_config" {
+  value = one(keycloak_generic_protocol_mapper.hardcoded_claim[*].config)
+}
+
 output "client_roles" {
   value = merge(
     local.restrict_access ? { client-access = keycloak_role.restrict_account[0].id } : {},

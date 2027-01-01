@@ -101,8 +101,10 @@ variable "config" {
         allowed-clients = optional(list(string), [])
       }), {})
       mappers = optional(list(object({
-        type  = string
-        claim = string
+        type       = string
+        claim      = string
+        value      = optional(string)
+        value-type = optional(string, "String")
         include-in = optional(object({
           access-token  = optional(bool, true)
           id-token      = optional(bool, true)
@@ -147,8 +149,8 @@ variable "config" {
   }
 
   validation {
-    condition     = alltrue(flatten([for client in var.config.clients : [for mapper in client.mappers : mapper.type == "client-roles"]]))
-    error_message = "Each mapper `type` must be client-roles."
+    condition     = alltrue(flatten([for client in var.config.clients : [for mapper in client.mappers : contains(["client-roles", "hardcoded-claim"], mapper.type)]]))
+    error_message = "Each mapper `type` must be client-roles or hardcoded-claim."
   }
 
   validation {
@@ -157,5 +159,35 @@ variable "config" {
       length([for mapper in client.mappers : mapper if mapper.type == "client-roles"]) <= 1
     ])
     error_message = "Each client can have at most one client-roles mapper."
+  }
+
+  validation {
+    condition = alltrue(flatten([
+      for client in var.config.clients : [
+        for mapper in client.mappers :
+        mapper.type != "hardcoded-claim" || mapper.value != null
+      ]
+    ]))
+    error_message = "Each hardcoded-claim mapper must set `value`."
+  }
+
+  validation {
+    condition = alltrue(flatten([
+      for client in var.config.clients : [
+        for mapper in client.mappers :
+        mapper.type != "hardcoded-claim" || contains(["String", "JSON", "long", "int", "boolean"], mapper["value-type"])
+      ]
+    ]))
+    error_message = "Each hardcoded-claim mapper `value-type` must be String, JSON, long, int or boolean."
+  }
+
+  validation {
+    condition = alltrue(flatten([
+      for client in var.config.clients : [
+        for claim in distinct([for mapper in client.mappers : mapper.claim if mapper.type == "hardcoded-claim"]) :
+        length([for mapper in client.mappers : mapper if mapper.type == "hardcoded-claim" && mapper.claim == claim]) <= 1
+      ]
+    ]))
+    error_message = "Each client can have at most one hardcoded-claim mapper per claim."
   }
 }
