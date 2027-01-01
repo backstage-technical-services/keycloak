@@ -387,9 +387,26 @@ describe.each(buildTestMatrix())('clients $realm', ({ realm, config }) => {
           if (mapper.type !== 'hardcoded-claim') {
             continue
           }
-          const value = mapper['value-type'] === 'JSON' ? JSON.parse(mapper.value ?? 'null') : mapper.value
-          expect(idToken[mapper.claim]).toEqual(value)
-          expect(accessToken[mapper.claim]).toEqual(value)
+          const raw = mapper.value ?? ''
+          const value =
+            mapper['value-type'] === 'JSON'
+              ? JSON.parse(raw)
+              : mapper['value-type'] === 'boolean'
+                ? raw === 'true'
+                : mapper['value-type'] === 'int' || mapper['value-type'] === 'long'
+                  ? Number(raw)
+                  : raw
+
+          if (mapper['include-in']?.['id-token'] ?? true) {
+            expect(idToken[mapper.claim]).toEqual(value)
+          } else {
+            expect(idToken[mapper.claim]).toBeUndefined()
+          }
+          if (mapper['include-in']?.['access-token'] ?? true) {
+            expect(accessToken[mapper.claim]).toEqual(value)
+          } else {
+            expect(accessToken[mapper.claim]).toBeUndefined()
+          }
         }
       },
     )

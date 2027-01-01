@@ -59,10 +59,14 @@ locals {
     ]
   ]) : "${entry.audience}/${entry.role}" => entry }
 
-  hardcoded_claim_mappers = {
-    for client in var.config.clients : client.name => one([for mapper in client.mappers : mapper if mapper.type == "hardcoded-claim"])
-    if anytrue([for mapper in client.mappers : mapper.type == "hardcoded-claim"])
-  }
+  hardcoded_claim_mappers = { for entry in flatten([
+    for client in var.config.clients : [
+      for mapper in client.mappers : {
+        client = client.name
+        claim  = mapper.claim
+      } if mapper.type == "hardcoded-claim"
+    ]
+  ]) : "${entry.client}/${entry.claim}" => entry }
 }
 
 resource "keycloak_openid_client_scope" "audience" {
@@ -128,17 +132,17 @@ resource "keycloak_generic_protocol_mapper" "audience_roles" {
 }
 
 resource "keycloak_generic_protocol_mapper" "audience_hardcoded_claim" {
-  for_each = toset([
-    for client in var.config.clients : client.name
-    if contains(keys(local.audience_allowed_clients), client.name) && anytrue([for mapper in client.mappers : mapper.type == "hardcoded-claim"])
-  ])
+  for_each = {
+    for key, entry in local.hardcoded_claim_mappers : key => entry
+    if contains(keys(local.audience_allowed_clients), entry.client)
+  }
 
   realm_id        = keycloak_realm.default.id
-  client_scope_id = keycloak_openid_client_scope.audience_roles[each.key].id
-  name            = "${each.key} ${local.hardcoded_claim_mappers[each.key].claim}"
+  client_scope_id = keycloak_openid_client_scope.audience_roles[each.value.client].id
+  name            = "${each.value.client} ${each.value.claim}"
   protocol        = "openid-connect"
   protocol_mapper = "oidc-hardcoded-claim-mapper"
-  config          = module.client[each.key].hardcoded_claim_mapper_config
+  config          = module.client[each.value.client].hardcoded_claim_mapper_configs[each.value.claim]
 }
 
 resource "keycloak_generic_role_mapper" "audience_roles" {

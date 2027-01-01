@@ -1,7 +1,9 @@
 locals {
-  restrict_access        = var.access_mode != "open"
-  client_roles_mapper    = one([for mapper in var.mappers : mapper if mapper.type == "client-roles"])
-  hardcoded_claim_mapper = one([for mapper in var.mappers : mapper if mapper.type == "hardcoded-claim"])
+  restrict_access     = var.access_mode != "open"
+  client_roles_mapper = one([for mapper in var.mappers : mapper if mapper.type == "client-roles"])
+  hardcoded_claim_mappers = {
+    for mapper in var.mappers : mapper.claim => mapper if mapper.type == "hardcoded-claim"
+  }
 }
 
 resource "keycloak_openid_client" "default" {
@@ -58,22 +60,22 @@ resource "keycloak_generic_protocol_mapper" "client_roles" {
 }
 
 resource "keycloak_generic_protocol_mapper" "hardcoded_claim" {
-  count = local.hardcoded_claim_mapper != null ? 1 : 0
+  for_each = local.hardcoded_claim_mappers
 
   realm_id        = var.realm.id
   client_id       = keycloak_openid_client.default.id
-  name            = "${var.client_id} ${local.hardcoded_claim_mapper.claim}"
+  name            = "${var.client_id} ${each.value.claim}"
   protocol        = "openid-connect"
   protocol_mapper = "oidc-hardcoded-claim-mapper"
 
   config = {
-    "claim.name"                = local.hardcoded_claim_mapper.claim
-    "claim.value"               = local.hardcoded_claim_mapper.value
-    "jsonType.label"            = local.hardcoded_claim_mapper["value-type"]
-    "access.token.claim"        = tostring(local.hardcoded_claim_mapper["include-in"]["access-token"])
-    "id.token.claim"            = tostring(local.hardcoded_claim_mapper["include-in"]["id-token"])
-    "userinfo.token.claim"      = tostring(local.hardcoded_claim_mapper["include-in"]["userinfo"])
-    "introspection.token.claim" = tostring(local.hardcoded_claim_mapper["include-in"]["introspection"])
+    "claim.name"                = each.value.claim
+    "claim.value"               = each.value.value
+    "jsonType.label"            = each.value["value-type"]
+    "access.token.claim"        = tostring(each.value["include-in"]["access-token"])
+    "id.token.claim"            = tostring(each.value["include-in"]["id-token"])
+    "userinfo.token.claim"      = tostring(each.value["include-in"]["userinfo"])
+    "introspection.token.claim" = tostring(each.value["include-in"]["introspection"])
   }
 }
 

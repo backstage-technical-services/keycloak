@@ -14,8 +14,8 @@ output "client_roles_mapper_config" {
   value = one(keycloak_generic_protocol_mapper.client_roles[*].config)
 }
 
-output "hardcoded_claim_mapper_config" {
-  value = one(keycloak_generic_protocol_mapper.hardcoded_claim[*].config)
+output "hardcoded_claim_mapper_configs" {
+  value = { for claim, mapper in keycloak_generic_protocol_mapper.hardcoded_claim : claim => mapper.config }
 }
 
 output "client_roles" {
